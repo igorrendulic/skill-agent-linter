@@ -31,6 +31,16 @@ class InstallTests(unittest.TestCase):
         self.assertTrue((self.home / "skills/skill-agent-linter").is_symlink())
         self.assertEqual(len(list(self.home.glob("hooks.json.*.bak"))), 1)
 
+    def test_copilot_hook_is_separate_and_idempotent(self):
+        copilot = Path(self.temp.name) / "copilot"
+        install.configure_copilot(copilot, apply=True)
+        install.configure_copilot(copilot, apply=True)
+        config = json.loads((copilot / "hooks/skill-agent-linter.json").read_text())
+        self.assertTrue(config["hooks"]["postToolUse"][0]["bash"].endswith("--hook copilot"))
+        self.assertTrue((copilot / "skills/skill-agent-linter").is_symlink())
+        self.assertEqual(list((copilot / "hooks").glob("*.bak")), [])
+        self.assertFalse(self.home.exists())
+
     def test_existing_unrelated_skill_is_not_overwritten(self):
         occupied = self.home / "skills/skill-agent-linter"
         occupied.mkdir(parents=True)

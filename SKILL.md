@@ -1,6 +1,6 @@
 ---
 name: skill-agent-linter
-description: Add or update shared lint rules for Python, TypeScript, and React, including file-length limits, and connect opted-in projects to Codex lint hooks. Use when the user asks to make a recurring coding issue into a reusable rule or configure this shared linter.
+description: Add or update shared lint rules for Python, TypeScript, and React, including file-length limits, and connect every Git project to Codex/Copilot lint hooks. Use when the user asks to make a recurring coding issue into a reusable rule or configure this shared linter.
 ---
 
 # Shared agent lint rules
@@ -20,16 +20,30 @@ the user's active application checkout is a separate target.
 3. Decide scope from the request: shared default, language-specific rule, or
    project-specific setting. Do not turn a project-specific path or architecture
    into a rule for every project. Ask only when a material choice is unresolved.
-4. Keep shared settings in `policy.json`. Python rule IDs are passed to Ruff via
-   `--extend-select`; TypeScript and React settings feed `eslint.config.mjs`.
-   `scripts/check.py` owns the cross-language file-length rule. Project exceptions
+4. Keep shared settings in `policy.json`. Python rules (`python.rules`) are passed to Ruff via
+   `--extend-select`; `typescript.rules` and `typescript.react_rules` feed `eslint.config.mjs`.
+   Languages are detected per project and the setup is cached for an hour; a
+   `policy.json` change refreshes it. `scripts/check.py` owns the cross-language file-length rule. Project exceptions
    belong in `.agent-linter.json`; each file-limit exception needs a reason.
 5. Verify a failing example and its valid counterpart. Cover scope/exclusions
    when relevant. Preserve existing lint checks and user changes. Do not silence
    failures with blanket ignores, `void` on an unhandled Promise, or empty catches.
-6. Report the rule, scope, verification, and whether the target project consumes
+6. Update `README.md` whenever `policy.json` rules are added, changed, or removed:
+   keep one entry per rule (ID, severity, one-line description) under the matching
+   language section, and remove entries for deleted rules.
+7. Report the rule, scope, verification, and whether the target project consumes
    it. Commit, push, or open a PR only within the user's current authorization.
    A request to add a rule does not by itself authorize publishing to GitHub.
+8. Edits to this repository's `policy.json` apply locally right away, because the
+   installed skill links to this checkout. To make the rule contributable, keep the
+   change rule-only (`policy.json`, `README.md`, tests) and offer a PR:
+   - Only shared rules go in `policy.json`; project-specific settings stay in
+     `.agent-linter.json` and are not contributed.
+   - If the checkout has unrelated uncommitted work, do not mix it in. Commit only
+     the rule files, on a dedicated branch such as `rule/<id>`.
+   - Run the tests from Verification first.
+   - After the user approves, push and open the PR with `gh` (from a fork if the
+     user lacks push access to `origin`).
 
 For the file-length rule, count nonblank lines, including comments. The initial
 limit is 400. Keep tests covered; exclude generated output and dependencies.
@@ -41,10 +55,13 @@ where appropriate. Do not mechanically add dependencies that create render loops
 
 ## Install or connect a project
 
-Read [setup](references/setup.md) for exact commands, prerequisites, configuration,
-and the hook contract. Installation merges a global hook and links this skill;
-each application opts in with a root `.agent-linter.json`. The hook never installs
-dependencies, fetches GitHub updates, or modifies source files.
+Read [setup](references/setup.md) for install commands, prerequisites,
+and a short overview. Installation merges a global hook and links this skill;
+every Git project is checked automatically; a root `.agent-linter.json` is optional
+(settings, or `{"enabled": false}` to opt out). Ruff and ESLint are installed once into
+`~/.cache/skill-agent-linter/tools` (override with `AGENT_LINTER_TOOLS`), never into the
+target project, and a project's own tools are preferred. The hook never fetches GitHub
+updates or modifies source files.
 
 The installer previews by default. Do not run its `--apply` mode just because the
 user asked to add a lint rule. Once installation is authorized, preserve existing

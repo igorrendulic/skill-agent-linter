@@ -1,7 +1,9 @@
+import os
 import json
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from scripts import check
@@ -11,9 +13,12 @@ class CheckTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
+        env = patch.dict(os.environ, {"AGENT_LINTER_CACHE": self.temp.name + "-cache"})
+        env.start()
+        self.addCleanup(env.stop)
         self.root = Path(self.temp.name).resolve()
         self.git("init", "-q")
-        self.settings = check.load_settings(self.root, require_enabled=False)
+        self.settings = check.load_settings(self.root)
 
     def git(self, *args):
         return subprocess.run(
@@ -77,7 +82,9 @@ class CheckTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.load_settings(self.root)
 
-    def test_project_must_opt_in(self):
+    def test_projects_are_enabled_by_default_and_can_opt_out(self):
+        self.assertIsNotNone(check.load_settings(self.root))
+        self.write(".agent-linter.json", '{"enabled": false}')
         self.assertIsNone(check.load_settings(self.root))
 
     def test_bad_command_config_is_rejected(self):
