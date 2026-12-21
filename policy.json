@@ -1,0 +1,18 @@
+{
+  "max_nonblank_lines": 400,
+  "extensions": [".py", ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts"],
+  "exclude": [
+    "**/node_modules/**", "**/.venv/**", "**/venv/**",
+    "**/dist/**", "**/build/**", "**/.next/**", "**/coverage/**",
+    "**/generated/**", "**/__generated__/**", "**/__snapshots__/**",
+    "**/*.generated.*", "**/*.min.js", "**/*.d.ts"
+  ],
+  "python_rules": ["B006", "F821"],
+  "typescript_rules": {
+    "@typescript-eslint/no-floating-promises": ["error", {"ignoreVoid": false}]
+  },
+  "react_rules": {
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error"
+  }
+}

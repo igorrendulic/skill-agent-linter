@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shared Agent Linter"
+  short_description: "Turn recurring coding issues into shared lint rules"
+  default_prompt: "Use $skill-agent-linter to add a shared lint rule for this coding issue and verify a failing and passing example."
