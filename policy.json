@@ -1,18 +1,131 @@
 {
   "max_nonblank_lines": 400,
-  "extensions": [".py", ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts"],
   "exclude": [
-    "**/node_modules/**", "**/.venv/**", "**/venv/**",
-    "**/dist/**", "**/build/**", "**/.next/**", "**/coverage/**",
-    "**/generated/**", "**/__generated__/**", "**/__snapshots__/**",
-    "**/*.generated.*", "**/*.min.js", "**/*.d.ts"
+    "**/node_modules/**",
+    "**/.venv/**",
+    "**/venv/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/.next/**",
+    "**/coverage/**",
+    "**/generated/**",
+    "**/__generated__/**",
+    "**/__snapshots__/**",
+    "**/*.generated.*",
+    "**/*.min.js",
+    "**/*.d.ts"
   ],
-  "python_rules": ["B006", "F821"],
-  "typescript_rules": {
-    "@typescript-eslint/no-floating-promises": ["error", {"ignoreVoid": false}]
+  "python": {
+    "extensions": [
+      ".py"
+    ],
+    "rules": [
+      "B006",
+      "F821",
+      "E722",
+      "B002",
+      "B003",
+      "B004",
+      "B005",
+      "B011",
+      "B012",
+      "B013",
+      "B014",
+      "B015",
+      "B017",
+      "B018",
+      "B019",
+      "B020",
+      "B023",
+      "B025",
+      "B026",
+      "B030",
+      "B031",
+      "B032",
+      "B033",
+      "B034",
+      "B035",
+      "B039",
+      "PLE",
+      "PLW0120",
+      "PLW0127",
+      "PLW0128",
+      "PLW1508",
+      "PLW1509",
+      "RUF006",
+      "RUF018",
+      "RUF019",
+      "RUF024",
+      "RUF026",
+      "ASYNC210",
+      "ASYNC220",
+      "ASYNC230",
+      "S102",
+      "S307",
+      "S506"
+    ]
   },
-  "react_rules": {
-    "react-hooks/rules-of-hooks": "error",
-    "react-hooks/exhaustive-deps": "error"
+  "typescript": {
+    "extensions": [
+      ".ts",
+      ".tsx",
+      ".js",
+      ".jsx",
+      ".mts",
+      ".cts"
+    ],
+    "rules": {
+      "@typescript-eslint/no-floating-promises": [
+        "error",
+        {
+          "ignoreVoid": false
+        }
+      ],
+      "no-debugger": "error",
+      "no-var": "error",
+      "no-self-compare": "error",
+      "no-self-assign": "error",
+      "no-unsafe-finally": "error",
+      "no-unsafe-negation": "error",
+      "no-unsafe-optional-chaining": "error",
+      "no-fallthrough": "error",
+      "no-cond-assign": "error",
+      "no-constant-condition": "error",
+      "no-duplicate-case": "error",
+      "no-dupe-else-if": "error",
+      "no-sparse-arrays": "error",
+      "use-isnan": "error",
+      "valid-typeof": "error",
+      "no-eval": "error",
+      "no-new-func": "error",
+      "no-async-promise-executor": "error",
+      "no-promise-executor-return": "error",
+      "no-useless-catch": "error",
+      "no-unused-private-class-members": "error",
+      "array-callback-return": "error",
+      "no-loss-of-precision": "error",
+      "no-compare-neg-zero": "error",
+      "no-import-assign": "error",
+      "@typescript-eslint/await-thenable": "error",
+      "@typescript-eslint/no-misused-promises": "warn",
+      "@typescript-eslint/no-for-in-array": "error",
+      "@typescript-eslint/switch-exhaustiveness-check": "warn",
+      "@typescript-eslint/no-duplicate-enum-values": "error",
+      "@typescript-eslint/no-unsafe-function-type": "error",
+      "@typescript-eslint/no-base-to-string": "error",
+      "@typescript-eslint/only-throw-error": "error",
+      "@typescript-eslint/no-array-delete": "error",
+      "@typescript-eslint/no-unsafe-declaration-merging": "error",
+      "@typescript-eslint/no-misused-new": "error",
+      "@typescript-eslint/no-misused-spread": "error"
+    },
+    "react_rules": {
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "error",
+      "react-hooks/set-state-in-effect": "error",
+      "react-hooks/set-state-in-render": "error",
+      "react-hooks/static-components": "error",
+      "react-hooks/refs": "error"
+    }
   }
 }

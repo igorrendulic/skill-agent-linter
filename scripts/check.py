@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only checks for opted-in Git projects; supports Codex PostToolUse."""
+"""Read-only checks for Git projects; supports Codex and Copilot PostToolUse."""
 
 import argparse
 import fnmatch
@@ -12,6 +12,12 @@ import sys
 import time
 import tokenize
 
+try:
+    from scripts import project_profile, toolchain
+except ImportError:
+    import project_profile
+    import toolchain
+
 PROJECT = Path(__file__).resolve().parents[1]
 CONFIG = ".agent-linter.json"
 
@@ -22,18 +28,22 @@ def positive_int(value, label):
     return value
 
 
-def load_settings(root, require_enabled=True):
+def load_settings(root):
     settings = json.loads((PROJECT / "policy.json").read_text())
+    settings["extensions"] = [ext for lang in ("python", "typescript")
+                              for ext in settings[lang]["extensions"]]
     config = root / CONFIG
-    if not config.exists() and require_enabled:
-        return None
     local = json.loads(config.read_text()) if config.exists() else {}
     if not isinstance(local, dict):
         raise ValueError(f"{CONFIG} must contain an object")
-    allowed = {"max_nonblank_lines", "exclude", "file_limits", "ruff", "eslint"}
+    allowed = {"max_nonblank_lines", "exclude", "file_limits", "ruff", "eslint", "enabled"}
     unknown = set(local) - allowed
     if unknown:
         raise ValueError(f"Unknown {CONFIG} settings: {', '.join(sorted(unknown))}")
+    if local.get("enabled", True) is not True:
+        if local["enabled"] is not False:
+            raise ValueError("enabled must be true or false")
+        return None
     settings["max_nonblank_lines"] = positive_int(
         local.get("max_nonblank_lines", settings["max_nonblank_lines"]),
         "max_nonblank_lines",
@@ -121,18 +131,17 @@ def line_findings(root, paths, settings):
     return findings
 
 
-def tool_command(root, tool, settings):
+def tool_command(root, tool, settings, managed=False, wait=False):
+    """Prefer the project's own tool; otherwise use the shared, auto-installed one."""
     if settings[tool]:
         return settings[tool]
-    local = root / (".venv/bin/ruff" if tool == "ruff" else "node_modules/.bin/eslint")
-    if local.is_file():
-        return [str(local)]
-    if tool == "ruff" and shutil.which("ruff"):
-        return [shutil.which("ruff")]
-    raise ValueError(
-        f"{tool} is not installed for this project. Install it or set a "
-        f"'{tool}' command array in {CONFIG}; this check did not run."
-    )
+    if not managed:
+        local = root / (".venv/bin/ruff" if tool == "ruff" else "node_modules/.bin/eslint")
+        if local.is_file():
+            return [str(local)]
+        if tool == "ruff" and shutil.which("ruff"):
+            return [shutil.which("ruff")]
+    return [str(toolchain.ensure(tool, wait))]
 
 
 def run_linter(root, command, deadline):
@@ -155,28 +164,41 @@ def run_linter(root, command, deadline):
     return [], [message]
 
 
-def check_project(root, all_files=False, progress=False):
+def tracked_names(root):
+    raw = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    return [os.fsdecode(x) for x in raw.split(b"\0") if x]
+
+
+def check_project(root, all_files=False, progress=False, refresh=False):
     settings = load_settings(root)
     if settings is None:
         return [], []
+    profile = project_profile.sync(root, lambda: tracked_names(root), refresh)
+    languages = [lang for lang in ("python", "typescript") if profile[lang]]
+    settings["extensions"] = [ext for lang in languages for ext in settings[lang]["extensions"]]
     paths = candidate_files(root, settings, all_files)
     findings = line_findings(root, paths, settings)
     errors = []
     deadline = time.monotonic() + 20
-    for tool, suffixes in (("ruff", {".py"}), ("eslint", {".ts", ".tsx", ".js", ".jsx", ".mts", ".cts"})):
+    for tool, suffixes in (("ruff", set(settings["python"]["extensions"])),
+                           ("eslint", set(settings["typescript"]["extensions"]))):
         selected = [str(path) for path in paths if path.suffix in suffixes]
         if not selected:
             continue
         if progress:
             print(f"Checking {len(selected)} file(s) with {tool}...", file=sys.stderr)
         try:
-            command = tool_command(root, tool, settings)
+            command = tool_command(root, tool, settings,
+                                   managed=tool == "eslint" and profile.get("eslint_managed", False),
+                                   wait=progress)
         except ValueError as error:
             errors.append(str(error))
             continue
         if tool == "ruff":
-            command += ["check", "--extend-select", ",".join(settings["python_rules"]),
+            command += ["check", "--extend-select", ",".join(settings["python"]["rules"]),
                         "--output-format", "concise", "--no-cache", "--force-exclude"]
+        elif profile.get("eslint_config") and Path(profile["eslint_config"]).is_file():
+            command += ["--config", profile["eslint_config"]]
         command += ["--", *selected]
         violations, failures = run_linter(root, command, deadline)
         findings.extend(violations)
@@ -184,7 +206,7 @@ def check_project(root, all_files=False, progress=False):
     return findings, errors
 
 
-def hook_response(findings, errors):
+def hook_response(findings, errors, host="codex"):
     if not findings and not errors:
         return {}
     text = "Agent linter results (working tree, including pre-existing changes):\n"
@@ -195,6 +217,8 @@ def hook_response(findings, errors):
     )
     if len(text) > 6000:
         text = text[:5800] + "\n[Output truncated; run the project linters for full details.]"
+    if host == "copilot":
+        return {"additionalContext": text}
     result = {"hookSpecificOutput": {
         "hookEventName": "PostToolUse", "additionalContext": text,
     }}
@@ -205,8 +229,11 @@ def hook_response(findings, errors):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--hook", action="store_true", help="Read a Codex event from stdin")
+    parser.add_argument("--hook", nargs="?", const="codex", choices=["codex", "copilot"],
+                        help="Read a PostToolUse event from stdin (default host: codex)")
     parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--refresh", action="store_true",
+                        help="Re-detect the project and ignore the one-hour setup cache")
     parser.add_argument("--all", action="store_true", help="Check all tracked and untracked source files")
     args = parser.parse_args()
     findings, errors = [], []
@@ -216,7 +243,7 @@ def main():
             event = json.load(sys.stdin)
             if not isinstance(event, dict):
                 raise ValueError("Hook input must be a JSON object")
-            if event.get("hook_event_name") != "PostToolUse":
+            if args.hook == "codex" and event.get("hook_event_name") != "PostToolUse":
                 return 0
             cwd = Path(event["cwd"])
         try:
@@ -225,13 +252,11 @@ def main():
             if args.hook:
                 return 0
             raise
-        if not args.hook and not (root / CONFIG).exists():
-            raise ValueError(f"Project is not enabled: create {root / CONFIG}")
-        findings, errors = check_project(root, args.all, progress=not args.hook)
+        findings, errors = check_project(root, args.all, progress=not args.hook, refresh=args.refresh)
     except (ValueError, OSError, KeyError, TypeError, subprocess.TimeoutExpired, SyntaxError) as error:
         errors.append(str(error))
     if args.hook:
-        response = hook_response(findings, errors)
+        response = hook_response(findings, errors, args.hook)
         if response:
             print(json.dumps(response))
         return 0

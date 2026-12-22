@@ -61,3 +61,15 @@ test('reports conditional React hooks', async () => {
     'export function Card({show}: {show: boolean}) { if (show) useState(0); return null; }', '.tsx'))
     .includes('react-hooks/rules-of-hooks'));
 });
+
+test('reports bug-prone patterns from the shared rule subset', async () => {
+  const ids = await messages('declare const items: number[];\n' +
+    'for (const i in items) { items[i]; }\n' +
+    'delete items[0];\n' +
+    'if (items.length === NaN) { throw "bad"; }\n' +
+    'export {};');
+  for (const id of ['@typescript-eslint/no-for-in-array', '@typescript-eslint/no-array-delete',
+    '@typescript-eslint/only-throw-error', 'use-isnan']) {
+    assert.ok(ids.includes(id), id);
+  }
+});

@@ -1,3 +1,4 @@
+import os
 import contextlib
 import importlib.util
 import io
@@ -23,6 +24,9 @@ class RuffIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
+        env = patch.dict(os.environ, {"AGENT_LINTER_CACHE": self.temp.name + "-cache"})
+        env.start()
+        self.addCleanup(env.stop)
         self.root = Path(self.temp.name).resolve()
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
         (self.root / ".agent-linter.json").write_text(json.dumps({"ruff": RUFF}))
@@ -54,6 +58,16 @@ class RuffIntegrationTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertIn("F821", json.loads(stdout.getvalue())["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(path.read_text(), source)
+
+    def test_copilot_hook_event_uses_top_level_additional_context(self):
+        (self.root / "example.py").write_text("result = missing_name\n")
+        stdin = io.StringIO(json.dumps({"toolName": "edit", "cwd": str(self.root)}))
+        stdout = io.StringIO()
+        with patch.object(sys, "argv", ["check.py", "--hook", "copilot"]), patch.object(sys, "stdin", stdin):
+            with contextlib.redirect_stdout(stdout):
+                result = check.main()
+        self.assertEqual(result, 0)
+        self.assertIn("F821", json.loads(stdout.getvalue())["additionalContext"])
 
 
 class ProcessTests(unittest.TestCase):
